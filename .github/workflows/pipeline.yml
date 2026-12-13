@@ -1,7 +1,7 @@
 name: Pipeline seguro
 on:
   push:
-    branches: [main]
+    branches: [pipeline-seguro ]
   pull_request:
 permissions:
   contents: read
