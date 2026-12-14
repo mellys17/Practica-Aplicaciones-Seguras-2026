@@ -12,9 +12,7 @@ permissions:
 
 jobs:
 
-  # ==========================================
-  # 1. ANALISIS ESTATICO DE CODIGO - SONARQUBE
-  # ==========================================
+  # 1. ANALISIS ESTATICO - SONARQUBE
   sast:
     name: Analisis SAST - SonarQube Cloud
     runs-on: ubuntu-latest
@@ -34,9 +32,7 @@ jobs:
           args: >
             -Dsonar.qualitygate.wait=true
 
-  # ==========================================
   # 2. DETECCION DE SECRETOS - GITLEAKS
-  # ==========================================
   secretos:
     name: Deteccion de secretos - Gitleaks
     runs-on: ubuntu-latest
@@ -52,9 +48,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-  # ==========================================
   # 3. AUDITORIA DE DEPENDENCIAS - PIP-AUDIT
-  # ==========================================
   dependencias:
     name: Auditoria de dependencias - pip-audit
     runs-on: ubuntu-latest
@@ -69,15 +63,12 @@ jobs:
           python-version: "3.12"
 
       - name: Instalar pip-audit
-        run: >-
-           python -m pip install --only-binary=:all: pip-audit==2.9.0
+        run: python -m pip install --only-binary=:all: pip-audit==2.9.0
 
       - name: Auditar dependencias
         run: pip-audit -r requirements.txt
 
-  # ==========================================
-  # 4. CONSTRUCCION Y ESCANEO DE IMAGEN DOCKER
-  # ==========================================
+  # 4. CONSTRUCCION Y ESCANEO DE IMAGEN
   imagen:
     name: Construccion y escaneo de imagen
     needs: [sast, secretos, dependencias]
@@ -88,7 +79,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
       - name: Construir imagen Docker
-        run: docker build -t app:${{ github.sha }} .
+        run: docker build --pull --no-cache -t app:${{ github.sha }} .
 
       - name: Escanear imagen con Trivy
         run: |
@@ -100,9 +91,9 @@ jobs:
             --ignore-unfixed \
             app:${{ github.sha }}
 
-      - name: Construir imagen Docker
-        run: docker build --pull --no-cache -t app:${{ github.sha }} .
-   
+      - name: Guardar imagen Docker
+        run: docker save app:${{ github.sha }} -o imagen.tar
+
       - name: Guardar imagen como artefacto
         uses: actions/upload-artifact@v4
         with:
@@ -110,31 +101,46 @@ jobs:
           path: imagen.tar
           retention-days: 1
 
+  # 5. PUBLICACION EN GITHUB CONTAINER REGISTRY
   publicar:
+    name: Publicar imagen en GHCR
     needs: imagen
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'push' && github.ref == 'refs/heads/pipeline-seguro'
     runs-on: ubuntu-latest
     environment: production
+
     permissions:
       contents: read
       packages: write
+
     steps:
-      - uses: actions/download-artifact@v4
+      - name: Descargar imagen validada
+        uses: actions/download-artifact@v4
         with:
           name: imagen
-      - name: Nombre de la imagen (en minúsculas)
+
+      - name: Definir nombre de imagen
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_ENV"
-      - run: docker load -i imagen.tar
-      - run: docker tag app:${{ github.sha }} "$IMAGE"
-      - uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef # v3.6.0
+
+      - name: Cargar imagen Docker
+        run: docker load -i imagen.tar
+
+      - name: Etiquetar imagen
+        run: docker tag app:${{ github.sha }} "$IMAGE"
+
+      - name: Iniciar sesion en GHCR
+        uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - run: docker push "$IMAGE"
-      - uses: anchore/sbom-action@7b36ad622f042cab6f59a75c2ac24ccb256e9b45 # v0.20.40
+
+      - name: Publicar imagen
+        run: docker push "$IMAGE"
+
+      - name: Generar SBOM
+        uses: anchore/sbom-action@7b36ad622f042cab6f59a75c2ac24ccb256e9b45
         with:
           image: ${{ env.IMAGE }}
           format: spdx-json
           artifact-name: sbom.spdx.json
-
