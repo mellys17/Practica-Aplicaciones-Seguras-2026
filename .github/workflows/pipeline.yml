@@ -4,7 +4,6 @@ name: Pipeline seguro
 on:
   push:
     branches:
-      - main
       - pipeline-seguro
   pull_request:
 
