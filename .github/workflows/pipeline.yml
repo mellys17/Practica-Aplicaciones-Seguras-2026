@@ -87,7 +87,7 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
 
       - name: Construir imagen Docker
-        run: docker build -t app:${{ github.sha }} .
+        run: docker build --pull --no-cache -t app:${{ github.sha }} .
 
       - name: Escanear imagen con Trivy
         run: |
@@ -99,23 +99,24 @@ jobs:
             --ignore-unfixed \
             app:${{ github.sha }}
 
-      - name: Construir imagen Docker
-        run: docker build --pull --no-cache -t app:${{ github.sha }} .
-   
+      - name: Guardar imagen Docker
+        run: docker save app:${{ github.sha }} -o imagen.tar
+
       - name: Guardar imagen como artefacto
         uses: actions/upload-artifact@v4
         with:
           name: imagen
           path: imagen.tar
           retention-days: 1
-
+          if-no-files-found: error
+          
   # 5. PUBLICACION EN GITHUB CONTAINER REGISTRY
+
   publicar:
     name: Publicar imagen en GHCR
     needs: imagen
     if: github.event_name == 'push' && github.ref == 'refs/heads/pipeline-seguro'
     runs-on: ubuntu-latest
-    environment: production
 
     permissions:
       contents: read
@@ -126,6 +127,10 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: imagen
+          path: .
+
+      - name: Verificar artefacto
+        run: ls -lh imagen.tar
 
       - name: Definir nombre de imagen
         run: echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}:${GITHUB_SHA}" >> "$GITHUB_ENV"
@@ -152,3 +157,4 @@ jobs:
           image: ${{ env.IMAGE }}
           format: spdx-json
           artifact-name: sbom.spdx.json
+
