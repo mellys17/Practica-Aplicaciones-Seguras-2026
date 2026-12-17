@@ -163,7 +163,14 @@ jobs:
         env:
           DEPLOY_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK }}
         run: |
+          if [ -z "$DEPLOY_HOOK" ]; then
+            echo "ERROR: Falta el secreto RENDER_DEPLOY_HOOK"
+            exit 1
+          fi
+
           IMG_URL=$(jq -rn --arg u "$IMAGE" '$u|@uri')
-          curl -fsS -o /dev/null -X POST "${DEPLOY_HOOK}&imgURL=${IMG_URL}"
+
+          curl --fail --silent --show-error \
+            -X POST "${DEPLOY_HOOK}&imgURL=${IMG_URL}"
 
 
