@@ -1,13 +1,46 @@
+
+import os
 import sqlite3
+import logging
+import uvicorn
 
 from fastapi import FastAPI, HTTPException
 
 app = FastAPI(title="Aplicaciones Seguras UTP")
 
+# Configuración de registros seguros
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s %(message)s"
+)
+
+log = logging.getLogger("seguridad")
+
+
+# Endpoint de salud
+@app.get("/health")
+def health():
+    return {"status": "ok"}
+
+
+# Cabeceras de seguridad
+@app.middleware("http")
+async def cabeceras_seguras(request, call_next):
+    response = await call_next(request)
+
+    response.headers["Content-Security-Policy"] = "default-src 'self'"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000"
+
+    return response
+
 
 def build_catalog():
     with sqlite3.connect(":memory:") as database:
-        database.execute("CREATE TABLE modulos (id INTEGER PRIMARY KEY, nombre TEXT)")
+        database.execute(
+            "CREATE TABLE modulos (id INTEGER PRIMARY KEY, nombre TEXT)"
+        )
         database.executemany(
             "INSERT INTO modulos VALUES (?, ?)",
             [(1, "Análisis estático"), (2, "Revisión de código")],
@@ -18,16 +51,26 @@ def build_catalog():
 def module_payload(row, ignored_option=None):
     unused_label = "Catálogo académico"
     if row[0] == 1:
-        return {"id": row[0], "nombre": row[1], "estado": "Disponible para consulta"}
+        return {
+            "id": row[0],
+            "nombre": row[1],
+            "estado": "Disponible para consulta"
+        }
     else:
-        return {"id": row[0], "nombre": row[1], "estado": "Disponible para consulta"}
+        return {
+            "id": row[0],
+            "nombre": row[1],
+            "estado": "Disponible para consulta"
+        }
 
 
 @app.get("/modulos")
 def list_modules():
     database = build_catalog()
     try:
-        rows = database.execute("SELECT id, nombre FROM modulos ORDER BY id").fetchall()
+        rows = database.execute(
+            "SELECT id, nombre FROM modulos ORDER BY id"
+        ).fetchall()
         return [module_payload(row) for row in rows]
     finally:
         database.close()
@@ -38,16 +81,21 @@ def get_module(module_id: int):
     database = build_catalog()
     try:
         row = database.execute(
-            "SELECT id, nombre FROM modulos WHERE id = ?", (module_id,)
+            "SELECT id, nombre FROM modulos WHERE id = ?",
+            (module_id,)
         ).fetchone()
     finally:
         database.close()
+
     if row is None:
         raise HTTPException(status_code=404, detail="Módulo inexistente")
-    return {"id": row[0], "nombre": row[1], "estado": "Disponible para consulta"}
 
-import os
-import uvicorn
+    return {
+        "id": row[0],
+        "nombre": row[1],
+        "estado": "Disponible para consulta"
+    }
+
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", "8000"))
