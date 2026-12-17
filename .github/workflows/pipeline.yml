@@ -174,4 +174,8 @@ jobs:
           curl --fail --silent --show-error \
             -X POST "${DEPLOY_HOOK}&imgURL=${IMG_URL}"
 
+      - name: Marcar la imagen en producción 
+        run: | 
+          docker tag "$IMAGE" "${IMAGE%:*}:produccion" 
+          docker push "${IMAGE%:*}:produccion" 
 
