@@ -46,6 +46,6 @@ def get_module(module_id: int):
         raise HTTPException(status_code=404, detail="Módulo inexistente")
     return {"id": row[0], "nombre": row[1], "estado": "Disponible para consulta"}
 
-if __name__ == "__main__": 
-port = int(os.environ.get("PORT", "8000")) 
-app.run(host="0.0.0.0", port=port, debug=False)
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "8000"))
+    app.run(host="0.0.0.0", port=port, debug=False)
